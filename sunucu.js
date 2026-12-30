@@ -1,15 +1,18 @@
-// Halka Yarışı için basit oda sunucusu.  Kurulum: npm install ws   Çalıştırma: node sunucu.js
+// Halka Yarışı için oda ve web sunucusu. Kurulum: npm install ws  Çalıştırma: node sunucu.js
+const http = require('http');
 const { WebSocketServer } = require('ws');
 const fs = require('fs');
 const path = require('path');
+
 const PORT = process.env.PORT || 8080;
 const MAX_PLAYERS = 32;
 const FILE = path.join(__dirname, 'rekorlar.json');
-const BOARD = /^([0-9]|1[0-4])_[12]$/;
+const BOARD = /^(?:[0-9]|1[0-4])_[12]$/;
 const okTime = v => Number.isFinite(v) && v > 5 && v < 3600;
 let boards = {};
 try { boards = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch { /* ilk çalıştırma */ }
 const top = b => ({ board: b, rows: (boards[b] || []).slice(0, 20) });
+
 // her pilot adı için en iyi süre tutulur
 function addScore({ b, n, t, l }) {
   if (!BOARD.test(b) || !okTime(t)) return false;
@@ -24,7 +27,27 @@ function addScore({ b, n, t, l }) {
   fs.writeFile(FILE, JSON.stringify(boards), err => { if (err) console.error('rekor yazılamadı', err.message); });
   return true;
 }
-const wss = new WebSocketServer({ port: PORT, maxPayload: 2048 });
+
+// Tarayıcıdan girildiğinde index.html dosyasını gönder
+const server = http.createServer((req, res) => {
+  if (req.url === '/' || req.url === '/index.html') {
+    fs.readFile(path.join(__dirname, 'index.html'), (err, data) => {
+      if (err) {
+        res.writeHead(500);
+        res.end('index.html okunamadı');
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(data);
+    });
+  } else {
+    res.writeHead(404);
+    res.end('Bulunamadı');
+  }
+});
+
+// WebSocket sunucusunu HTTP sunucusuna bağla
+const wss = new WebSocketServer({ server, maxPayload: 2048 });
 const players = new Map();
 let nextId = 1, dirty = false;
 
@@ -65,4 +88,7 @@ setInterval(() => {
   }
 }, 66);
 
-console.log('Halka sunucusu hazır, port ' + PORT);
+server.listen(PORT, () => {
+  console.log('Halka sunucusu hazır, port ' + PORT);
+});
+
